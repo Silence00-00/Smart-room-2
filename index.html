@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Room Dashboard</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #0f172a;
+            color: white;
+            text-align: center;
+        }
+
+        h1 {
+            margin-top: 25px;
+            color: #38bdf8;
+            font-size: 40px;
+        }
+
+        .container {
+            width: 90%;
+            max-width: 800px;
+            margin: auto;
+            margin-top: 30px;
+        }
+
+        .card {
+            background: #1e293b;
+            padding: 25px;
+            border-radius: 20px;
+            margin-bottom: 25px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.3);
+        }
+
+        h2 { margin-bottom: 20px; }
+
+        /* ===== SWITCH CSS ===== */
+        .switch {
+            width: 130px;
+            height: 55px;
+            border: none;
+            border-radius: 50px;
+            position: relative;
+            cursor: pointer;
+            transition: 0.3s;
+            color: white;
+            font-size: 18px;
+            font-weight: bold;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            outline: none;
+        }
+
+        .switch::before {
+            content: '';
+            position: absolute;
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            background: white;
+            top: 5px;
+            left: 5px;
+            transition: 0.3s;
+        }
+
+        .on { background: #22c55e; }
+        .on::before { transform: translateX(74px); }
+
+        .off { background: #475569; }
+        .off::before { transform: translateX(0px); }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+        }
+
+        .device {
+            background: #0f172a;
+            padding: 20px;
+            border-radius: 20px;
+        }
+
+        .status {
+            font-size: 24px;
+            font-weight: bold;
+        }
+
+        .motion-on { color: #22c55e; }
+        .motion-off { color: #ef4444; }
+    </style>
+</head>
+<body>
+
+    <h1>SMART ROOM</h1>
+
+    <div class="container">
+        <!-- MODE SECTION -->
+        <div class="card">
+            <h2>MODE</h2>
+            <button id="modeBtn" class="switch off" onclick="toggleMode()">
+                MANUAL
+            </button>
+        </div>
+
+        <!-- MOTION SENSOR SECTION -->
+        <div class="card">
+            <h2>MOTION SENSOR</h2>
+            <div id="motionText" class="status motion-off">
+                NO PERSON
+            </div>
+        </div>
+
+        <!-- DEVICES CONTROL SECTION -->
+        <div class="card" id="devicesCard">
+            <h2>DEVICES CONTROL</h2>
+            <div class="grid">
+                <!-- DEVICE 1 -->
+                <div class="device">
+                    <h3>DEVICE 1</h3>
+                    <button id="r1" class="switch off" onclick="toggleRelay('r1')">OFF</button>
+                </div>
+                <!-- DEVICE 2 -->
+                <div class="device">
+                    <h3>DEVICE 2</h3>
+                    <button id="r2" class="switch off" onclick="toggleRelay('r2')">OFF</button>
+                </div>
+                <!-- DEVICE 3 -->
+                <div class="device">
+                    <h3>DEVICE 3</h3>
+                    <button id="r3" class="switch off" onclick="toggleRelay('r3')">OFF</button>
+                </div>
+                <!-- DEVICE 4 -->
+                <div class="device">
+                    <h3>DEVICE 4</h3>
+                    <button id="r4" class="switch off" onclick="toggleRelay('r4')">OFF</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // تأكدي إن ده الـ IP الصح للـ ESP32 بتاعك
+        const ESP_IP = "http://192.168.1.7";
+
+        // تحديث حالة الأزرار بصرياً وكتابياً
+        function setSwitch(id, state) {
+            const btn = document.getElementById(id);
+            if (!btn) return;
+
+            // بنتعامل مع الحالة سواء كانت رقم 1/0 أو Boolean
+            if (state == 1 || state === true) {
+                btn.classList.add("on");
+                btn.classList.remove("off");
+                btn.innerText = (id === "modeBtn") ? "AUTO" : "ON";
+            } else {
+                btn.classList.add("off");
+                btn.classList.remove("on");
+                btn.innerText = (id === "modeBtn") ? "MANUAL" : "OFF";
+            }
+        }
+
+        // تغيير المود (Auto / Manual)
+        async function toggleMode() {
+            try {
+                const modeBtn = document.getElementById("modeBtn");
+                const currentMode = modeBtn.innerText.trim().toUpperCase();
+                const newMode = (currentMode === "AUTO") ? "manual" : "auto";
+
+                const response = await fetch(`${ESP_IP}/mode?mode=${newMode}`);
+                if (response.ok) {
+                    console.log("Mode changed to:", newMode);
+                    updateStatus(); // تحديث الحالة فوراً
+                }
+            } catch (err) {
+                console.error("Error toggling mode:", err);
+            }
+        }
+
+        // التحكم في الريلاي
+        async function toggleRelay(relayId) {
+            try {
+                const response = await fetch(`${ESP_IP}/${relayId}`);
+                if (response.ok) {
+                    console.log(`Relay ${relayId} toggled`);
+                    updateStatus(); 
+                }
+            } catch (err) {
+                console.error("Error toggling relay:", err);
+            }
+        }
+
+        // جلب الحالة الحالية من الـ ESP32
+        async function updateStatus() {
+            try {
+                const response = await fetch(`${ESP_IP}/status`);
+                const data = await response.json();
+
+                // تحديث المود
+                setSwitch("modeBtn", data.mode === "AUTO");
+
+                // تحديث الحساس
+                const motionText = document.getElementById("motionText");
+                if (data.motion == 1) {
+                    motionText.innerText = "PERSON DETECTED";
+                    motionText.className = "status motion-on";
+                } else {
+                    motionText.innerText = "NO PERSON";
+                    motionText.className = "status motion-off";
+                }
+
+                // تحديث الأجهزة
+                setSwitch("r1", data.r1);
+                setSwitch("r2", data.r2);
+                setSwitch("r3", data.r3);
+                setSwitch("r4", data.r4);
+
+            } catch (err) {
+                console.log("Connection to ESP32 lost or failed.");
+            }
+        }
+
+        // تحديث دوري كل ثانية
+        setInterval(updateStatus, 1000);
+
+        // أول تحديث عند تحميل الصفحة
+        window.onload = updateStatus;
+    </script>
+</body>
+</html>
